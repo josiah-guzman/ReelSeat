@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Keyword Search{% endblock %}
+{% block breadcrumb %}Search Interface / Keyword Search{% endblock %}
+
+{% block content %}
+<h1>Keyword Search</h1>
+<p class="subtitle">Find movies, live theater plays, and venues on REELSEAT.</p>
+
+<section class="card">
+  <form action="{{ url_for('search') }}" method="GET">
+    <label for="q">Enter Keywords (Search movies, live theater plays, or venues...)</label>
+    <input id="q" name="q" type="text" placeholder="Type a title, play, or venue name" value="{{ q }}">
+    <div class="btn-row">
+      <button type="submit" class="btn btn-blue">Search</button>
+      <a href="{{ url_for('filter_menu') }}" class="btn btn-outline">Switch to Filter Menu</a>
+    </div>
+  </form>
+</section>
+
+{% if searched %}
+  {% if matches %}
+    <section class="card">
+      <div class="card-header-row">
+        <div>
+          <h2>Matching Records Found</h2>
+          <p class="subtitle small">Preview of matching movies and plays</p>
+        </div>
+        <span class="badge">Match</span>
+      </div>
+
+      <div class="preview-list">
+        {% for item in matches %}
+          <div class="preview-item">
+            <div class="preview-left">
+              <div class="thumb-placeholder"></div>
+              <div>
+                <strong>{{ item.title }}</strong>
+                <div class="muted">{{ item.venue }} &middot; {{ item.screen }}</div>
+              </div>
+            </div>
+            <span class="muted">{{ item.category }}</span>
+          </div>
+        {% endfor %}
+      </div>
+
+      <a href="{{ url_for('results', q=q) }}" class="btn btn-blue">View Full Search Results</a>
+    </section>
+  {% else %}
+    <section class="card">
+      <div class="card-header-row">
+        <h2>No Results Found</h2>
+        <span class="badge">No Match</span>
+      </div>
+      <p class="subtitle">Your keyword "{{ q }}" did not match any current titles, theaters, or plays.</p>
+      <a href="{{ url_for('search') }}" class="btn btn-outline">Return to Search Interface / Modify Input</a>
+    </section>
+  {% endif %}
+{% endif %}
+{% endblock %}

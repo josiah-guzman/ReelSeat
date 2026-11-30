@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Log In and Sign Up{% endblock %}
+{% block breadcrumb %}Account Access{% endblock %}
+
+{% block content %}
+<h1>Log In and Sign Up</h1>
+<p class="subtitle">Create an account or log in to your REELSEAT dashboard.</p>
+
+<div class="two-col">
+  <!-- Use Case 2: Your Registration Form -->
+  <section class="card">
+    <h2>Create New Account</h2>
+    <form action="{{ url_for('register') }}" method="POST">
+      <label for="reg-username">Username</label>
+      <input id="reg-username" name="username" type="text" placeholder="Enter your username" value="{{ username or '' }}">
+
+      <label for="reg-email">Email</label>
+      <input id="reg-email" name="email" type="email" placeholder="Enter your email" value="{{ email or '' }}">
+
+      <label for="reg-password">Password</label>
+      <input id="reg-password" name="password" type="password" placeholder="Create a password (min 8 chars)">
+
+      <button type="submit" class="btn btn-green full-width">Create Account</button>
+    </form>
+
+    {% if reg_error %}
+      <div class="alert alert-error">{{ reg_error }}</div>
+    {% endif %}
+
+    {% if email_exists %}
+      <div class="alert alert-info">Email already registered — Click to Sign In</div>
+    {% endif %}
+
+    {% if reg_success %}
+      <div class="alert alert-success">{{ reg_success }}</div>
+    {% endif %}
+  </section>
+
+  <!-- Use Case 3: Login Form (Ready for Kent) -->
+  <section class="card">
+    <h2>Existing User Log In</h2>
+    <form action="{{ url_for('login') }}" method="POST">
+      <label for="login-email">Email</label>
+      <input id="login-email" name="email" type="email" placeholder="Enter your email">
+
+      <label for="login-password">Password</label>
+      <input id="login-password" name="password" type="password" placeholder="Enter your password">
+
+      <button type="submit" class="btn btn-blue full-width">Log In to Dashboard</button>
+    </form>
+
+    {% if login_info %}
+      <div class="alert alert-info">{{ login_info }}</div>
+    {% endif %}
+
+    <div class="auth-links">
+      <a href="{{ url_for('search') }}">Continue as Guest</a>
+      <hr>
+      <a href="#">Theater Login / Signup</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

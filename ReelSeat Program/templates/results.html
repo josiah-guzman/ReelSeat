@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Search Results{% endblock %}
+{% block breadcrumb %}Search / Results{% endblock %}
+
+{% block content %}
+<h1>Search results</h1>
+<p class="subtitle">Compare critic &amp; user ratings. Select a title to view showtimes and seating.</p>
+
+<section class="card filter-bar">
+  <div>
+    <div class="muted small">CURRENT SEARCH &amp; FILTERS</div>
+    <div class="pill-row">
+      {% if q %}<span class="pill">Keyword: {{ q }}</span>{% endif %}
+      {% for cat in categories %}<span class="pill">Category: {{ cat }}</span>{% endfor %}
+      {% for fmt in formats %}<span class="pill">Format: {{ fmt }}</span>{% endfor %}
+      <span class="pill">Distance: Within {{ distance }} mi</span>
+    </div>
+  </div>
+  <div class="btn-row">
+    <a href="{{ url_for('search') }}" class="btn btn-outline">New Search</a>
+    <a href="{{ url_for('filter_menu', category=categories, format=formats, zip_code=zip_code, distance=distance) }}" class="btn btn-blue">Edit Filters</a>
+  </div>
+</section>
+
+<div class="results-meta">
+  <strong>{{ results|length }} result{% if results|length != 1 %}s{% endif %}</strong>
+</div>
+
+{% if results %}
+  <div class="three-col">
+    {% for item in results %}
+      <article class="card result-card">
+        <div class="poster-placeholder">Poster placeholder<br>240 &times; 340</div>
+
+        <div class="title-row">
+          <h3>{{ item.title }}</h3>
+          <span class="format-badge">{{ item.format }}</span>
+        </div>
+
+        <p class="muted small">{{ item.genre }} | {{ item.runtime }}</p>
+
+        <div class="ratings-box">
+          Rotten Tomatoes Critic Score: {{ item.rt_score }} | IMDb User Rating: {{ item.imdb_rating }}
+        </div>
+
+        <button type="button" class="btn btn-outline full-width" onclick="alert('MyList save connects to Use Case 4!')">
+          + Save to MyList
+        </button>
+        <button type="button" class="btn btn-blue full-width" onclick="alert('Showtime & Seating page for {{ item.title }}')">
+          [Select Title] &rarr; Showtime &amp; Seating Page
+        </button>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <section class="card">
+    <h2>No Matching Listings</h2>
+    <p class="subtitle">Try widening your distance radius or clearing some filters.</p>
+    <a href="{{ url_for('filter_menu') }}" class="btn btn-blue">Edit Filters</a>
+  </section>
+{% endif %}
+{% endblock %}

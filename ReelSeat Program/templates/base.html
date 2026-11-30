@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REELSEAT — {% block title %}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="navbar">
+    <div class="nav-inner">
+      <div class="nav-left">
+        <a href="{{ url_for('search') }}" class="brand">REELSEAT</a>
+        <span class="breadcrumb">{% block breadcrumb %}{% endblock %}</span>
+      </div>
+      <nav class="nav-links">
+        <a href="{{ url_for('search') }}">Keyword Search</a>
+        <a href="{{ url_for('filter_menu') }}">Filter Menu</a>
+        <a href="{{ url_for('results') }}">Results</a>
+        <a href="{{ url_for('auth') }}" class="nav-auth">Log In / Sign Up</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

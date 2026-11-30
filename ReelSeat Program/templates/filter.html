@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Filter Menu{% endblock %}
+{% block breadcrumb %}Filter Menu{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('search') }}" class="back-link">Return to Search Interface</a>
+<h1>Browse &amp; Filter Listings</h1>
+
+<form action="{{ url_for('results') }}" method="GET">
+  <div class="three-col">
+    <section class="card">
+      <h2>Select Category</h2>
+      <hr>
+      {% for cat in ["Movies", "Live Theater Plays", "Comedies"] %}
+        <label class="checkbox-row">
+          <input type="checkbox" name="category" value="{{ cat }}" {% if cat in selected_categories %}checked{% endif %}>
+          <span>{{ cat }}</span>
+        </label>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <h2>Select Format</h2>
+      <hr>
+      {% for fmt in ["Standard", "IMAX", "4DX"] %}
+        <label class="checkbox-row">
+          <input type="checkbox" name="format" value="{{ fmt }}" {% if fmt in selected_formats %}checked{% endif %}>
+          <span>{{ fmt }}</span>
+        </label>
+      {% endfor %}
+    </section>
+
+    <section class="card">
+      <h2>Set Distance</h2>
+      <hr>
+      <label for="zip_code">Location ZIP code</label>
+      <input id="zip_code" name="zip_code" type="text" value="{{ zip_code }}">
+
+      <div class="slider-header">
+        <label for="distance">Distance radius</label>
+        <strong id="distance-label">{{ distance }} miles</strong>
+      </div>
+      <input id="distance" name="distance" type="range" min="5" max="50" value="{{ distance }}"
+             oninput="document.getElementById('distance-label').textContent = this.value + ' miles'">
+      <div class="muted small">5 miles to 50 miles</div>
+
+      <div class="map-placeholder">Google Maps Integration: Location Radius Preview</div>
+    </section>
+  </div>
+
+  <div class="card filter-footer">
+    <a href="{{ url_for('filter_menu') }}" class="btn btn-outline">Clear Filters</a>
+    <button type="submit" class="btn btn-blue">Apply Filters &rarr; View Filtered Results</button>
+  </div>
+</form>
+{% endblock %}
