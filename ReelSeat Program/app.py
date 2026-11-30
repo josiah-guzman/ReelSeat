@@ -287,7 +287,7 @@ def register():
 
 @app.route("/login", methods=["POST"])
 def login():
-    # TODO (Kent - Use Case 3): Verify email/password using check_password_hash() and set session
+    # TODO (Use Case 3): Verify email/password using check_password_hash() and set session
     return render_template(
         "auth.html",
         login_info="Login authentication is assigned to Use Case 3 (ready to connect).",

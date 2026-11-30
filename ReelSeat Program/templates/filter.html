@@ -43,8 +43,9 @@
       <input id="distance" name="distance" type="range" min="5" max="50" value="{{ distance }}"
              oninput="document.getElementById('distance-label').textContent = this.value + ' miles'">
       <div class="muted small">5 miles to 50 miles</div>
-
-      <div class="map-placeholder">Google Maps Integration: Location Radius Preview</div>
+      <!-- Leaflet + OpenStreetMap radius preview -->
+      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+      <div id="map" class="map-placeholder" style="height: 220px; padding: 0; z-index: 1;"></div>
     </section>
   </div>
 
@@ -53,4 +54,93 @@
     <button type="submit" class="btn btn-blue">Apply Filters &rarr; View Filtered Results</button>
   </div>
 </form>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const MILES_TO_METERS = 1609.34;
+  const startCoords = [33.7739, -117.9414]; // Garden Grove / OC default
+  const initialMiles = Number(document.getElementById("distance").value) || 25;
+
+  const map = L.map("map").setView(startCoords, 10);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap contributors",
+  }).addTo(map);
+
+  const radiusCircle = L.circle(startCoords, {
+    radius: initialMiles * MILES_TO_METERS,
+    color: "#3461c1",
+    fillColor: "#3461c1",
+    fillOpacity: 0.2,
+    weight: 2,
+  }).addTo(map);
+
+  map.fitBounds(radiusCircle.getBounds());
+
+let zipDebounceTimer;
+
+  async function lookupZipCoords(zip) {
+    try {
+      const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(zip + ", USA")}&format=json&limit=1`;
+      const res = await fetch(nomUrl, { headers: { Accept: "application/json" } });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.length > 0) {
+          return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+        }
+      } else {
+        console.warn("Nominatim HTTP status:", res.status);
+      }
+    } catch (err) {
+      console.warn("Nominatim lookup failed:", err);
+    }
+
+    try {
+      const zipUrl = `https://api.zippopotam.us/us/${encodeURIComponent(zip)}`;
+      const res = await fetch(zipUrl);
+      if (res.ok) {
+        const data = await res.json();
+        const place = data.places && data.places[0];
+        if (place) {
+          return [parseFloat(place.latitude), parseFloat(place.longitude)];
+        }
+      } else {
+        console.warn("Zippopotam HTTP status:", res.status);
+      }
+    } catch (err) {
+      console.warn("Zippopotam fallback failed:", err);
+    }
+
+    return null;
+  }
+
+  async function updateZipLocation(zip) {
+    const cleanZip = (zip || "").trim();
+    if (!/^\d{5}$/.test(cleanZip)) return;
+
+    const coords = await lookupZipCoords(cleanZip);
+    console.log("ZIP lookup result for", cleanZip, "->", coords);
+    if (coords) {
+      radiusCircle.setLatLng(coords);
+      map.fitBounds(radiusCircle.getBounds());
+    }
+  }
+
+  document.getElementById("distance").addEventListener("input", function () {
+    radiusCircle.setRadius(Number(this.value) * MILES_TO_METERS);
+    map.fitBounds(radiusCircle.getBounds());
+  });
+
+  document.getElementById("zip_code").addEventListener("input", function () {
+    const cleanZip = this.value.trim();
+    clearTimeout(zipDebounceTimer);
+
+    if (/^\d{5}$/.test(cleanZip)) {
+      zipDebounceTimer = setTimeout(() => {
+        updateZipLocation(cleanZip);
+      }, 400);
+    }
+  });
+
+  updateZipLocation(document.getElementById("zip_code").value);
+</script>
 {% endblock %}
