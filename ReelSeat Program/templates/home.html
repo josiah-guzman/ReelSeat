@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Movie Directory{% endblock %}
+
+{% block content %}
+<h1 class="directory-heading">Movie Directory</h1>
+
+{% for section in sections %}
+  <section class="directory-section">
+    <h2 class="directory-section-title">{{ section.title }}</h2>
+    <div class="four-col">
+      {% for item in section.movies %}
+        <article class="card directory-card">
+          <div class="poster-box">
+            <span>Poster placeholder</span>
+            <span class="poster-dims">250 &times; 350</span>
+          </div>
+
+          <h3 class="directory-title">{{ item.title }}</h3>
+          <p class="directory-meta">{{ item.genre }} / {{ item.runtime }}</p>
+          <p class="directory-rating">Critic &amp; User Rating: {{ item.rt_score }}</p>
+
+          <button type="button" class="btn btn-blue full-width" onclick="alert('Select Movie flow for {{ item.title }}')">
+            Select Movie
+          </button>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+{% endfor %}
+{% endblock %}

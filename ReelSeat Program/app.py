@@ -136,9 +136,30 @@ def fetch_listings():
         return SAMPLE_LISTINGS
 
 
-# ---------------- USE CASE 1: SEARCH, FILTER & RESULTS ----------------
+# ---------------- HOMEPAGE ----------------
 
 @app.route("/")
+def home():
+    listings = fetch_listings()
+    sections = [
+        {
+            "title": "Local Showings",
+            "movies": listings[:4],
+        },
+        {
+            "title": "New / Upcoming Movies",
+            "movies": listings[1:5] if len(listings) >= 5 else listings[:4],
+        },
+        {
+            "title": "Recommended Movies",
+            "movies": listings[2:6] if len(listings) >= 6 else listings[:4],
+        },
+    ]
+    return render_template("home.html", sections=sections)
+
+
+# ---------------- USE CASE 1: SEARCH, FILTER & RESULTS ----------------
+
 @app.route("/search")
 def search():
     q = request.args.get("q", "").strip()
@@ -250,6 +271,7 @@ def register():
 
     password_hash = generate_password_hash(password)
 
+    conn = None
     try:
         conn = get_db_connection()
         cur = conn.cursor()
@@ -267,7 +289,9 @@ def register():
             reg_success=f"Account created for {username} (ID: {new_id}). You can now log in!",
         )
     except psycopg2.errors.UniqueViolation:
-        conn.rollback()
+        if conn:
+            conn.rollback()
+            conn.close()
         return render_template(
             "auth.html",
             email_exists=True,
@@ -275,6 +299,9 @@ def register():
             email=email,
         )
     except Exception as e:
+        if conn:
+            conn.rollback()
+            conn.close()
         return render_template(
             "auth.html",
             reg_error=f"Database error: {e}",
@@ -283,7 +310,7 @@ def register():
         )
 
 
-# ---------------- USE CASE 3: LOGIN ----------------
+# ---------------- LOGIN ----------------
 
 @app.route("/login", methods=["POST"])
 def login():
