@@ -1,6 +1,7 @@
 import os
 import re
 from datetime import datetime
+from functools import wraps
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from dotenv import load_dotenv
@@ -12,7 +13,7 @@ load_dotenv()
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "reelseat-dev-secret")
 
-# Fallback sample data until Josiah populates the `listings` table in Supabase
+# Fallback sample data used to seed the `listings` table and used if the DB is unreachable
 SAMPLE_LISTINGS = [
     {
         "id": 1,
@@ -100,45 +101,14 @@ SAMPLE_LISTINGS = [
     },
 ]
 
-# Fallback sample saved items until the `mylist` table exists in Supabase
-SAMPLE_MYLIST = [
-    {
-        "id": 101,
-        "user_id": 1,
-        "title": "Dune: Part Two",
-        "item_type": "Movie",
-        "added_date": "Oct 24, 2026",
-    },
-    {
-        "id": 102,
-        "user_id": 1,
-        "title": "Hamlet",
-        "item_type": "Play",
-        "added_date": "Oct 21, 2026",
-    },
-    {
-        "id": 103,
-        "user_id": 1,
-        "title": "The Grand Budapest Hotel",
-        "item_type": "Movie",
-        "added_date": "Oct 18, 2026",
-    },
-    {
-        "id": 104,
-        "user_id": 1,
-        "title": "Past Lives",
-        "item_type": "Movie",
-        "added_date": "Oct 15, 2026",
-    },
-]
-
+# ---------------- DATABASE HELPERS ----------------
 
 def get_db_connection():
     return psycopg2.connect(os.getenv("DATABASE_URL"))
 
 
 def init_users_table():
-    """Creates the users table in Supabase if Josiah hasn't created it yet."""
+    """Creates the users table (and the is_admin column) if they don't exist yet."""
     conn = get_db_connection()
     cur = conn.cursor()
     cur.execute("""
@@ -150,6 +120,9 @@ def init_users_table():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
     """)
+    cur.execute(
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;"
+    )
     conn.commit()
     cur.close()
     conn.close()
@@ -177,8 +150,58 @@ def init_mylist_table():
         pass
 
 
+def init_listings_table():
+    """Creates the listings table and seeds it from SAMPLE_LISTINGS if it's empty."""
+    conn = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS listings (
+                id SERIAL PRIMARY KEY,
+                title VARCHAR(200) NOT NULL,
+                venue VARCHAR(200) NOT NULL,
+                screen VARCHAR(100),
+                category VARCHAR(50) NOT NULL,
+                format VARCHAR(50) NOT NULL DEFAULT 'Standard',
+                genre VARCHAR(100),
+                runtime VARCHAR(20),
+                rt_score VARCHAR(10),
+                imdb_rating VARCHAR(10),
+                zip_code VARCHAR(10),
+                distance_miles INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        cur.execute("SELECT COUNT(*) FROM listings;")
+        if cur.fetchone()[0] == 0:
+            for item in SAMPLE_LISTINGS:
+                cur.execute(
+                    """
+                    INSERT INTO listings
+                        (title, venue, screen, category, format, genre,
+                         runtime, rt_score, imdb_rating, zip_code, distance_miles)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+                    """,
+                    (
+                        item["title"], item["venue"], item["screen"],
+                        item["category"], item["format"], item["genre"],
+                        item["runtime"], item["rt_score"], item["imdb_rating"],
+                        item["zip_code"], item["distance_miles"],
+                    ),
+                )
+        conn.commit()
+        cur.close()
+        conn.close()
+    except Exception as e:
+        print(f"Could not initialize listings table: {e}")
+        if conn:
+            conn.rollback()
+            conn.close()
+
+
 def fetch_listings():
-    """Reads listings from Supabase if the table exists; otherwise uses sample data."""
+    """Reads listings from the database; falls back to sample data if unavailable."""
     try:
         conn = get_db_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
@@ -187,12 +210,13 @@ def fetch_listings():
         cur.close()
         conn.close()
         return rows if rows else SAMPLE_LISTINGS
-    except Exception:
+    except Exception as e:
+        print(f"fetch_listings failed, using sample data: {e}")
         return SAMPLE_LISTINGS
 
 
 def fetch_mylist_items(user_id):
-    """Fetches saved MyList items for the user from DB, falling back to sample items."""
+    """Fetches the saved MyList items belonging to this user (empty list if none)."""
     try:
         conn = get_db_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
@@ -203,12 +227,10 @@ def fetch_mylist_items(user_id):
         rows = cur.fetchall()
         cur.close()
         conn.close()
-        if rows:
-            return rows
-    except Exception:
-        pass
-
-    return [{**item, "user_id": user_id} for item in SAMPLE_MYLIST]
+        return rows
+    except Exception as e:
+        print(f"fetch_mylist_items failed: {e}")
+        return []
 
 
 def infer_item_type(title, category=""):
@@ -217,6 +239,19 @@ def infer_item_type(title, category=""):
     if "play" in cat_lower or "theater" in cat_lower or "hamlet" in title_lower:
         return "Play"
     return "Movie"
+
+
+# ---------------- ADMIN GUARD ----------------
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("user_id"):
+            return redirect(url_for("admin_login"))
+        if not session.get("is_admin"):
+            return "Forbidden", 403
+        return view(*args, **kwargs)
+    return wrapped
 
 
 # ---------------- HOMEPAGE ----------------
@@ -411,7 +446,7 @@ def login():
         conn = get_db_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute(
-            "SELECT user_id, username, email, password_hash FROM users WHERE email = %s;",
+            "SELECT user_id, username, email, password_hash, is_admin FROM users WHERE email = %s;",
             (email,),
         )
         user = cur.fetchone()
@@ -427,6 +462,7 @@ def login():
 
         session["user_id"] = user["user_id"]
         session["username"] = user["username"]
+        session["is_admin"] = bool(user["is_admin"])
         return redirect(url_for("home"))
     except Exception as e:
         if conn:
@@ -500,14 +536,9 @@ def add_to_mylist():
         conn.commit()
         cur.close()
         conn.close()
-    except Exception:
-        SAMPLE_MYLIST.insert(0, {
-            "id": len(SAMPLE_MYLIST) + 200,
-            "user_id": user_id,
-            "title": title,
-            "item_type": item_type,
-            "added_date": added_date,
-        })
+    except Exception as e:
+        print(f"add_to_mylist failed: {e}")
+        return redirect(url_for("mylist", msg="Could not add that item. Please try again."))
 
     return redirect(url_for("mylist", msg=f"Added '{title}' to MyList."))
 
@@ -528,33 +559,197 @@ def remove_from_mylist(item_id):
         conn.commit()
         cur.close()
         conn.close()
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"remove_from_mylist failed: {e}")
+        return redirect(url_for("mylist", msg="Could not remove that item. Please try again."))
 
-    SAMPLE_MYLIST[:] = [item for item in SAMPLE_MYLIST if item.get("id") != item_id]
     return redirect(url_for("mylist", msg="Removed item from MyList."))
 
 
+# ---------------- ADMIN LOGIN ----------------
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if session.get("is_admin"):
+        return redirect(url_for("admin_listings"))
+
+    if request.method == "GET":
+        return render_template("admin_login.html")
+
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+
+    if not email or not password:
+        return render_template(
+            "admin_login.html",
+            error="Please enter both email and password.",
+            email=email,
+        )
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute(
+            "SELECT user_id, username, password_hash, is_admin FROM users WHERE email = %s;",
+            (email,),
+        )
+        user = cur.fetchone()
+        cur.close()
+        conn.close()
+    except Exception as e:
+        if conn:
+            conn.rollback()
+            conn.close()
+        return render_template("admin_login.html", error=f"Database error: {e}", email=email)
+
+    # Same message for wrong password and non-admin so the page doesn't reveal which accounts are admins
+    if (
+        not user
+        or not check_password_hash(user["password_hash"], password)
+        or not user["is_admin"]
+    ):
+        return render_template(
+            "admin_login.html",
+            error="Invalid admin credentials.",
+            email=email,
+        )
+
+    session["user_id"] = user["user_id"]
+    session["username"] = user["username"]
+    session["is_admin"] = True
+    return redirect(url_for("admin_listings"))
+
+
+# ---------------- ADMIN: MANAGE LISTINGS ----------------
+
+@app.route("/admin/listings")
+@admin_required
+def admin_listings():
+    return render_template(
+        "admin_listings.html",
+        listings=fetch_listings(),
+        message=request.args.get("msg", ""),
+    )
+
+
+@app.route("/admin/listings/add", methods=["POST"])
+@admin_required
+def admin_add_listing():
+    f = request.form
+    title = f.get("title", "").strip()
+    venue = f.get("venue", "").strip()
+    category = f.get("category", "").strip()
+
+    if not title or not venue or not category:
+        return redirect(url_for("admin_listings", msg="Title, venue, and category are required."))
+
+    try:
+        distance = int(f.get("distance_miles", 0) or 0)
+    except ValueError:
+        return redirect(url_for("admin_listings", msg="Distance must be a whole number."))
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute(
+            """
+            INSERT INTO listings
+                (title, venue, screen, category, format, genre,
+                 runtime, rt_score, imdb_rating, zip_code, distance_miles)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+            """,
+            (
+                title, venue, f.get("screen", "").strip(), category,
+                f.get("format", "Standard").strip(), f.get("genre", "").strip(),
+                f.get("runtime", "").strip(), f.get("rt_score", "").strip(),
+                f.get("imdb_rating", "").strip(), f.get("zip_code", "").strip(),
+                distance,
+            ),
+        )
+        conn.commit()
+        cur.close()
+        conn.close()
+        msg = f"Added '{title}'."
+    except Exception as e:
+        if conn:
+            conn.rollback()
+            conn.close()
+        msg = f"Database error: {e}"
+
+    return redirect(url_for("admin_listings", msg=msg))
+
+
+@app.route("/admin/listings/delete/<int:listing_id>", methods=["POST"])
+@admin_required
+def admin_delete_listing(listing_id):
+    conn = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("DELETE FROM listings WHERE id = %s;", (listing_id,))
+        conn.commit()
+        cur.close()
+        conn.close()
+        msg = "Listing deleted."
+    except Exception as e:
+        if conn:
+            conn.rollback()
+            conn.close()
+        msg = f"Database error: {e}"
+    return redirect(url_for("admin_listings", msg=msg))
+
+
+# ---------------- PROFILE & MISC ----------------
+
 @app.route("/profile")
 def profile():
+    user_id = session.get("user_id")
+    if not user_id:
+        return redirect(url_for("auth"))
+
+    row = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute(
+            "SELECT username, email, created_at FROM users WHERE user_id = %s;",
+            (user_id,),
+        )
+        row = cur.fetchone()
+        cur.close()
+        conn.close()
+    except Exception as e:
+        print(f"profile lookup failed: {e}")
+
+    if not row:
+        session.clear()
+        return redirect(url_for("auth"))
+
+    items = fetch_mylist_items(user_id)
+
     user = {
-        "name": "Kent Do",
-        "username": "kenntdo",
+        "name": row["username"],
+        "username": row["username"],
+        "email": row["email"],
         "profile_image": None,
-        "bio": "Movie lover, weekend critic, and collector of unforgettable scenes.",
+        "bio": "",
+        "joined": row["created_at"].strftime("%b %Y") if row["created_at"] else "",
     }
+    # Only MyList is tracked so far; the rest have no tables yet
     stats = {
-        "movies": "248",
-        "reviews": "36",
-        "followers": "1.2K",
-        "following": "184",
+        "movies": str(len(items)),
+        "reviews": "0",
+        "followers": "0",
+        "following": "0",
     }
     return render_template(
         "profile.html",
         user=user,
         stats=stats,
-        favorites=[],
-        activity=[],
+        favorites=items,
+        activity=items[:5],
         is_current_user=True,
     )
 
@@ -572,4 +767,5 @@ def movie_detail(movie_id):
 if __name__ == "__main__":
     init_users_table()
     init_mylist_table()
+    init_listings_table()
     app.run(debug=True)

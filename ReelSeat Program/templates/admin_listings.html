@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manage Listings</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+    form.add { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .5rem; margin-bottom: 2rem; }
+    form.add button { grid-column: 1 / -1; padding: .6rem; cursor: pointer; }
+    input, select { padding: .4rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #ccc; }
+    .msg { padding: .6rem; background: #eef; border-radius: 4px; margin-bottom: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Manage Listings</h1>
+  <p><a href="{{ url_for('home') }}">&larr; Back to site</a></p>
+
+  {% if message %}<div class="msg">{{ message }}</div>{% endif %}
+
+  <h2>Add a listing</h2>
+  <form class="add" method="POST" action="{{ url_for('admin_add_listing') }}">
+    <input name="title" placeholder="Title" required>
+    <input name="venue" placeholder="Venue" required>
+    <input name="screen" placeholder="Screen / Stage">
+    <select name="category" required>
+      <option>Movies</option>
+      <option>Live Theater Plays</option>
+      <option>Comedies</option>
+    </select>
+    <select name="format">
+      <option>Standard</option>
+      <option>IMAX</option>
+      <option>4DX</option>
+    </select>
+    <input name="genre" placeholder="Genre">
+    <input name="runtime" placeholder="Runtime (e.g. 99 min)">
+    <input name="rt_score" placeholder="RT score (e.g. 92%)">
+    <input name="imdb_rating" placeholder="IMDb (e.g. 8.1/10)">
+    <input name="zip_code" placeholder="ZIP code">
+    <input name="distance_miles" type="number" min="0" placeholder="Distance (miles)">
+    <button type="submit">Add listing</button>
+  </form>
+
+  <h2>Current listings</h2>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Title</th><th>Venue</th><th>Category</th><th>Format</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for l in listings %}
+      <tr>
+        <td>{{ l.id }}</td>
+        <td>{{ l.title }}</td>
+        <td>{{ l.venue }}</td>
+        <td>{{ l.category }}</td>
+        <td>{{ l.format }}</td>
+        <td>
+          <form method="POST" action="{{ url_for('admin_delete_listing', listing_id=l.id) }}"
+                onsubmit="return confirm('Delete this listing?');">
+            <button type="submit">Delete</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

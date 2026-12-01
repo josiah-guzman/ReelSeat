@@ -1,31 +1,16 @@
 import os
+import sys
 import psycopg2
 from dotenv import load_dotenv
 
 load_dotenv()
+email = sys.argv[1].strip().lower()
 conn = psycopg2.connect(os.getenv("DATABASE_URL"))
 cur = conn.cursor()
 
-cur.execute("""
-    CREATE TABLE IF NOT EXISTS env_test (
-        id SERIAL PRIMARY KEY,
-        member_name TEXT NOT NULL,
-        status TEXT NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    );
-""")
+cur.execute("UPDATE users SET is_admin = TRUE WHERE email = %s;", (email,))
+print("Promoted." if cur.rowcount else "No user found with that email.")
 
-cur.execute(
-    "INSERT INTO env_test (member_name, status) VALUES (%s, %s) RETURNING id;",
-    ("Son Nguyen", "DB connection test passed")
-)
-inserted_id = cur.fetchone()[0]
 conn.commit()
-print("Saved ID:", inserted_id)
-
-cur.execute("SELECT id, member_name, status, created_at FROM env_test ORDER BY id;")
-for row in cur.fetchall():
-    print("Retrieved:", row)
-
 cur.close()
 conn.close()
