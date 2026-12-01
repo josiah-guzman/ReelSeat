@@ -321,6 +321,40 @@ def login():
     )
 
 
+@app.route("/profile")
+def profile():
+    user = {
+        "name": "Alex Morgan",
+        "username": "alexmorgan",
+        "profile_image": None,
+        "bio": "Movie lover, weekend critic, and collector of unforgettable scenes.",
+    }
+    stats = {
+        "movies": "248",
+        "reviews": "36",
+        "followers": "1.2K",
+        "following": "184",
+    }
+    return render_template(
+        "profile.html",
+        user=user,
+        stats=stats,
+        favorites=[],
+        activity=[],
+        is_current_user=True,
+    )
+
+
+@app.route("/profile/edit")
+def edit_profile():
+    return redirect(url_for("profile"))
+
+
+@app.route("/movies/<movie_id>")
+def movie_detail(movie_id):
+    return redirect(url_for("home"))
+
+
 if __name__ == "__main__":
     init_users_table()
     app.run(debug=True)
