@@ -12,15 +12,32 @@
       <div class="nav-left">
         <a href="{{ url_for('home') }}" class="brand">REELSEAT</a>
         <form action="{{ url_for('results') }}" method="GET" class="nav-search-form">
-          <input type="text" name="q" placeholder="Search movies, plays..." aria-label="Search movies and plays">
+          <input type="text" name="q" placeholder="Search movies, genres, and more" aria-label="Search movies, genres, and more">
         </form>
-        <a href="{{ url_for('filter_menu') }}" class="btn btn-outline btn-sm">Filter Menu</a>
+        <a href="{{ url_for('filter_menu') }}" class="btn btn-outline btn-sm">Filter Menu &#9662;</a>
       </div>
 
       <div class="nav-right">
-        <span class="guest-label">Browsing as Guest</span>
-        <a href="{{ url_for('auth') }}" class="btn btn-outline btn-sm">Log In</a>
-        <a href="{{ url_for('auth') }}" class="btn btn-blue btn-sm">Sign Up</a>
+        {% if session.get("username") %}
+          <div class="profile-dropdown" id="profile-dropdown">
+            <button type="button" class="profile-dropdown-trigger" onclick="document.getElementById('profile-dropdown').classList.toggle('open')">
+              <span class="nav-avatar"></span>
+              <span>{{ session.get("username") }}</span>
+              <span class="dropdown-caret">&#9662;</span>
+            </button>
+
+            <div class="profile-dropdown-menu">
+              <a href="{{ url_for('profile') }}">Profile Dashboard</a>
+              <a href="{{ url_for('mylist') }}">View / Manage MyList</a>
+              <a href="{{ url_for('home') }}">Party Finder</a>
+              <a href="{{ url_for('logout') }}" class="dropdown-logout">Log Out</a>
+            </div>
+          </div>
+        {% else %}
+          <span class="guest-label">Browsing as Guest</span>
+          <a href="{{ url_for('auth') }}" class="btn btn-outline btn-sm">Log In</a>
+          <a href="{{ url_for('auth') }}" class="btn btn-blue btn-sm">Sign Up</a>
+        {% endif %}
       </div>
     </div>
   </header>
@@ -28,5 +45,14 @@
   <main class="container container-wide">
     {% block content %}{% endblock %}
   </main>
+
+  <script>
+    document.addEventListener("click", function (e) {
+      const dropdown = document.getElementById("profile-dropdown");
+      if (dropdown && !dropdown.contains(e.target)) {
+        dropdown.classList.remove("open");
+      }
+    });
+  </script>
 </body>
 </html>

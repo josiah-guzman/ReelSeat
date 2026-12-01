@@ -43,11 +43,17 @@
           Rotten Tomatoes Critic Score: {{ item.rt_score }} | IMDb User Rating: {{ item.imdb_rating }}
         </div>
 
-        <button type="button" class="btn btn-outline full-width" onclick="alert('MyList save connects to Use Case 4!')">
-          + Save to MyList
-        </button>
+        {% if session.get("username") %}
+          <form action="{{ url_for('add_to_mylist') }}" method="POST">
+            <input type="hidden" name="title" value="{{ item.title }}">
+            <input type="hidden" name="category" value="{{ item.category }}">
+            <button type="submit" class="btn btn-outline full-width">+ Save to MyList</button>
+          </form>
+        {% else %}
+          <a href="{{ url_for('auth') }}" class="btn btn-outline full-width">+ Save to MyList (Sign In)</a>
+        {% endif %}
         <button type="button" class="btn btn-blue full-width" onclick="alert('Showtime & Seating page for {{ item.title }}')">
-          [Select Title] &rarr; Showtime &amp; Seating Page
+          Find Showtimes
         </button>
       </article>
     {% endfor %}

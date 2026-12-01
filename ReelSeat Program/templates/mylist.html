@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}My Saved List{% endblock %}
+
+{% block content %}
+<div class="mylist-header">
+  <div>
+    <h1 class="mylist-title">My Saved List (Movies &amp; Live Theater Plays)</h1>
+    <p class="subtitle">Keep your saved titles together. Find showtimes or manage your list.</p>
+    <a href="{{ url_for('home') }}" class="btn btn-blue mylist-finished-btn">
+      Finished &rarr; Return to Homepage
+    </a>
+  </div>
+</div>
+
+{% if message %}
+  <div class="alert alert-info">{{ message }}</div>
+{% endif %}
+
+<!-- Category Tabs -->
+<div class="mylist-tabs" role="tablist">
+  <a href="{{ url_for('mylist', tab='all') }}"
+     class="mylist-tab {% if active_tab == 'all' %}active{% endif %}">
+    All Saved Items ({{ total_count }})
+  </a>
+  <a href="{{ url_for('mylist', tab='movies') }}"
+     class="mylist-tab {% if active_tab == 'movies' %}active{% endif %}">
+    Movies
+  </a>
+  <a href="{{ url_for('mylist', tab='plays') }}"
+     class="mylist-tab {% if active_tab == 'plays' %}active{% endif %}">
+    Plays
+  </a>
+</div>
+
+<p class="muted small mylist-count-text">
+  Showing {{ items|length }} of {{ total_count }} saved items
+</p>
+
+{% if items %}
+  <div class="four-col">
+    {% for item in items %}
+      <article class="card mylist-card">
+        <div class="mylist-poster-box">
+          <div class="mylist-poster-icon" aria-hidden="true">&#9633;</div>
+          <span>Poster placeholder</span>
+          <span class="poster-dims">220 &times; 320</span>
+        </div>
+
+        <h3 class="directory-title">{{ item.title }}</h3>
+        <p class="mylist-added-date">Added Date &nbsp;{{ item.added_date }}</p>
+
+        <div class="mylist-card-actions">
+          <button type="button"
+                  class="btn btn-blue full-width"
+                  onclick="alert('Showtimes & Seating for {{ item.title }}')">
+            View Showtimes &amp; Seating
+          </button>
+
+          <form action="{{ url_for('remove_from_mylist', item_id=item.id) }}" method="POST">
+            <button type="submit" class="btn btn-outline full-width mylist-delete-btn">
+              Delete Saved Title / Remove from MyList
+            </button>
+          </form>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <section class="card">
+    <h2>No Saved Items Match</h2>
+    <p class="subtitle">Try switching tabs or save titles from the homepage or search results.</p>
+    <a href="{{ url_for('home') }}" class="btn btn-blue">Browse Homepage</a>
+  </section>
+{% endif %}
+{% endblock %}

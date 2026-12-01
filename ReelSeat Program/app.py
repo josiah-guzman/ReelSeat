@@ -1,10 +1,11 @@
 import os
 import re
+from datetime import datetime
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from dotenv import load_dotenv
-from flask import Flask, render_template, request, redirect, url_for
-from werkzeug.security import generate_password_hash
+from flask import Flask, render_template, request, redirect, url_for, session
+from werkzeug.security import generate_password_hash, check_password_hash
 
 load_dotenv()
 
@@ -99,6 +100,38 @@ SAMPLE_LISTINGS = [
     },
 ]
 
+# Fallback sample saved items until the `mylist` table exists in Supabase
+SAMPLE_MYLIST = [
+    {
+        "id": 101,
+        "user_id": 1,
+        "title": "Dune: Part Two",
+        "item_type": "Movie",
+        "added_date": "Oct 24, 2026",
+    },
+    {
+        "id": 102,
+        "user_id": 1,
+        "title": "Hamlet",
+        "item_type": "Play",
+        "added_date": "Oct 21, 2026",
+    },
+    {
+        "id": 103,
+        "user_id": 1,
+        "title": "The Grand Budapest Hotel",
+        "item_type": "Movie",
+        "added_date": "Oct 18, 2026",
+    },
+    {
+        "id": 104,
+        "user_id": 1,
+        "title": "Past Lives",
+        "item_type": "Movie",
+        "added_date": "Oct 15, 2026",
+    },
+]
+
 
 def get_db_connection():
     return psycopg2.connect(os.getenv("DATABASE_URL"))
@@ -122,6 +155,28 @@ def init_users_table():
     conn.close()
 
 
+def init_mylist_table():
+    """Creates the mylist table in PostgreSQL/Supabase if it doesn't exist yet."""
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS mylist (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                title VARCHAR(200) NOT NULL,
+                item_type VARCHAR(50) NOT NULL DEFAULT 'Movie',
+                added_date VARCHAR(40) NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        conn.commit()
+        cur.close()
+        conn.close()
+    except Exception:
+        pass
+
+
 def fetch_listings():
     """Reads listings from Supabase if the table exists; otherwise uses sample data."""
     try:
@@ -134,6 +189,34 @@ def fetch_listings():
         return rows if rows else SAMPLE_LISTINGS
     except Exception:
         return SAMPLE_LISTINGS
+
+
+def fetch_mylist_items(user_id):
+    """Fetches saved MyList items for the user from DB, falling back to sample items."""
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute(
+            "SELECT id, user_id, title, item_type, added_date FROM mylist WHERE user_id = %s ORDER BY id DESC;",
+            (user_id,),
+        )
+        rows = cur.fetchall()
+        cur.close()
+        conn.close()
+        if rows:
+            return rows
+    except Exception:
+        pass
+
+    return [{**item, "user_id": user_id} for item in SAMPLE_MYLIST]
+
+
+def infer_item_type(title, category=""):
+    cat_lower = (category or "").lower()
+    title_lower = (title or "").lower()
+    if "play" in cat_lower or "theater" in cat_lower or "hamlet" in title_lower:
+        return "Play"
+    return "Movie"
 
 
 # ---------------- HOMEPAGE ----------------
@@ -244,7 +327,6 @@ def register():
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
 
-    # Input validation
     if not username or not email or not password:
         return render_template(
             "auth.html",
@@ -310,22 +392,154 @@ def register():
         )
 
 
-# ---------------- LOGIN ----------------
+# ---------------- USE CASE 3: LOGIN & LOGOUT ----------------
 
 @app.route("/login", methods=["POST"])
 def login():
-    # TODO (Use Case 3): Verify email/password using check_password_hash() and set session
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+
+    if not email or not password:
+        return render_template(
+            "auth.html",
+            login_error="Error: Please enter both email and password.",
+            login_email=email,
+        )
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute(
+            "SELECT user_id, username, email, password_hash FROM users WHERE email = %s;",
+            (email,),
+        )
+        user = cur.fetchone()
+        cur.close()
+        conn.close()
+
+        if not user or not check_password_hash(user["password_hash"], password):
+            return render_template(
+                "auth.html",
+                login_error="Error: Invalid email or password.",
+                login_email=email,
+            )
+
+        session["user_id"] = user["user_id"]
+        session["username"] = user["username"]
+        return redirect(url_for("home"))
+    except Exception as e:
+        if conn:
+            conn.rollback()
+            conn.close()
+        return render_template(
+            "auth.html",
+            login_error=f"Database error: {e}",
+            login_email=email,
+        )
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("home"))
+
+
+# ---------------- MYLIST ----------------
+
+@app.route("/mylist")
+def mylist():
+    user_id = session.get("user_id")
+    if not user_id:
+        return redirect(url_for("auth"))
+
+    active_tab = request.args.get("tab", "all").strip().lower()
+    message = request.args.get("msg", "").strip()
+
+    all_items = fetch_mylist_items(user_id)
+    total_count = len(all_items)
+
+    filtered_items = all_items
+    if active_tab == "movies":
+        filtered_items = [item for item in filtered_items if item.get("item_type") == "Movie"]
+    elif active_tab == "plays":
+        filtered_items = [item for item in filtered_items if item.get("item_type") == "Play"]
+    else:
+        active_tab = "all"
+
     return render_template(
-        "auth.html",
-        login_info="Login authentication is assigned to Use Case 3 (ready to connect).",
+        "mylist.html",
+        items=filtered_items,
+        total_count=total_count,
+        active_tab=active_tab,
+        message=message,
     )
+
+
+@app.route("/mylist/add", methods=["POST"])
+def add_to_mylist():
+    user_id = session.get("user_id")
+    if not user_id:
+        return redirect(url_for("auth"))
+
+    title = request.form.get("title", "").strip()
+    category = request.form.get("category", "").strip()
+    item_type = request.form.get("item_type") or infer_item_type(title, category)
+    added_date = datetime.now().strftime("%b %d, %Y")
+
+    if not title:
+        return redirect(url_for("mylist", msg="Please enter a movie or play title to add."))
+
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO mylist (user_id, title, item_type, added_date) VALUES (%s, %s, %s, %s);",
+            (user_id, title, item_type, added_date),
+        )
+        conn.commit()
+        cur.close()
+        conn.close()
+    except Exception:
+        SAMPLE_MYLIST.insert(0, {
+            "id": len(SAMPLE_MYLIST) + 200,
+            "user_id": user_id,
+            "title": title,
+            "item_type": item_type,
+            "added_date": added_date,
+        })
+
+    return redirect(url_for("mylist", msg=f"Added '{title}' to MyList."))
+
+
+@app.route("/mylist/remove/<int:item_id>", methods=["POST"])
+def remove_from_mylist(item_id):
+    user_id = session.get("user_id")
+    if not user_id:
+        return redirect(url_for("auth"))
+
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute(
+            "DELETE FROM mylist WHERE id = %s AND user_id = %s;",
+            (item_id, user_id),
+        )
+        conn.commit()
+        cur.close()
+        conn.close()
+    except Exception:
+        pass
+
+    SAMPLE_MYLIST[:] = [item for item in SAMPLE_MYLIST if item.get("id") != item_id]
+    return redirect(url_for("mylist", msg="Removed item from MyList."))
 
 
 @app.route("/profile")
 def profile():
     user = {
-        "name": "Alex Morgan",
-        "username": "alexmorgan",
+        "name": "Kent Do",
+        "username": "kenntdo",
         "profile_image": None,
         "bio": "Movie lover, weekend critic, and collector of unforgettable scenes.",
     }
@@ -357,4 +571,5 @@ def movie_detail(movie_id):
 
 if __name__ == "__main__":
     init_users_table()
+    init_mylist_table()
     app.run(debug=True)
