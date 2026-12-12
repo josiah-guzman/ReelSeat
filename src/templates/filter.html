@@ -6,7 +6,7 @@
 <a href="{{ url_for('search') }}" class="back-link">Return to Search Interface</a>
 <h1>Browse &amp; Filter Listings</h1>
 
-<form action="{{ url_for('results') }}" method="GET">
+<form id="filter-form" action="{{ url_for('results') }}" method="GET">
   <div class="three-col">
     <section class="card">
       <h2>Select Category</h2>
@@ -34,7 +34,9 @@
       <h2>Set Distance</h2>
       <hr>
       <label for="zip_code">Location ZIP code</label>
-      <input id="zip_code" name="zip_code" type="text" value="{{ zip_code }}">
+      <input id="zip_code" name="zip_code" type="text" maxlength="5" inputmode="numeric"
+             placeholder="e.g., 92840" value="{{ zip_code }}">
+      <p id="zip-error" style="color: #dc2626; font-size: 0.85rem; margin: 6px 0 0; display: none;"></p>
 
       <div class="slider-header">
         <label for="distance">Distance radius</label>
@@ -61,6 +63,10 @@
   const startCoords = [33.7739, -117.9414]; // Garden Grove / OC default
   const initialMiles = Number(document.getElementById("distance").value) || 25;
 
+  const zipInput = document.getElementById("zip_code");
+  const zipError = document.getElementById("zip-error");
+  const filterForm = document.getElementById("filter-form");
+
   const map = L.map("map").setView(startCoords, 10);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: "&copy; OpenStreetMap contributors",
@@ -76,24 +82,42 @@
 
   map.fitBounds(radiusCircle.getBounds());
 
-let zipDebounceTimer;
+  let zipDebounceTimer;
+  let zipIsValid = true;
 
-  async function lookupZipCoords(zip) {
-    try {
-      const nomUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(zip + ", USA")}&format=json&limit=1`;
-      const res = await fetch(nomUrl, { headers: { Accept: "application/json" } });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.length > 0) {
-          return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
-        }
-      } else {
-        console.warn("Nominatim HTTP status:", res.status);
-      }
-    } catch (err) {
-      console.warn("Nominatim lookup failed:", err);
+  function showZipError(message) {
+    zipIsValid = false;
+    zipError.textContent = message;
+    zipError.style.display = "block";
+    zipInput.style.borderColor = "#dc2626";
+  }
+
+  function clearZipError() {
+    zipIsValid = true;
+    zipError.textContent = "";
+    zipError.style.display = "none";
+    zipInput.style.borderColor = "";
+  }
+
+  function validateZipFormat(rawZip) {
+    const cleanZip = (rawZip || "").trim();
+
+    // Allow empty ZIP if user isn't filtering by ZIP
+    if (cleanZip === "") {
+      clearZipError();
+      return { valid: true, empty: true, zip: "" };
     }
 
+    if (!/^\d{5}$/.test(cleanZip) || cleanZip === "00000") {
+      showZipError("Invalid ZIP code. Please enter a valid 5-digit US ZIP code.");
+      return { valid: false, empty: false, zip: cleanZip };
+    }
+
+    clearZipError();
+    return { valid: true, empty: false, zip: cleanZip };
+  }
+
+  async function lookupZipCoords(zip) {
     try {
       const zipUrl = `https://api.zippopotam.us/us/${encodeURIComponent(zip)}`;
       const res = await fetch(zipUrl);
@@ -103,23 +127,49 @@ let zipDebounceTimer;
         if (place) {
           return [parseFloat(place.latitude), parseFloat(place.longitude)];
         }
+      } else if (res.status === 404) {
+        return "NOT_FOUND";
       } else {
         console.warn("Zippopotam HTTP status:", res.status);
       }
     } catch (err) {
-      console.warn("Zippopotam fallback failed:", err);
+      console.warn("Zippopotam lookup failed:", err);
+    }
+
+    try {
+      const nomUrl = `https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(zip)}&country=US&format=json&limit=1`;
+      const res = await fetch(nomUrl, { headers: { Accept: "application/json" } });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.length > 0) {
+          return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+        }
+        return "NOT_FOUND";
+      } else {
+        console.warn("Nominatim HTTP status:", res.status);
+      }
+    } catch (err) {
+      console.warn("Nominatim fallback failed:", err);
     }
 
     return null;
   }
 
   async function updateZipLocation(zip) {
-    const cleanZip = (zip || "").trim();
-    if (!/^\d{5}$/.test(cleanZip)) return;
+    const check = validateZipFormat(zip);
+    if (check.empty) return;
+    if (!check.valid) return;
 
-    const coords = await lookupZipCoords(cleanZip);
-    console.log("ZIP lookup result for", cleanZip, "->", coords);
+    const coords = await lookupZipCoords(check.zip);
+    console.log("ZIP lookup result for", check.zip, "->", coords);
+
+    if (coords === "NOT_FOUND") {
+      showZipError(`ZIP code "${check.zip}" was not found. Enter a valid 5-digit US ZIP code.`);
+      return;
+    }
+
     if (coords) {
+      clearZipError();
       radiusCircle.setLatLng(coords);
       map.fitBounds(radiusCircle.getBounds());
     }
@@ -130,17 +180,42 @@ let zipDebounceTimer;
     map.fitBounds(radiusCircle.getBounds());
   });
 
-  document.getElementById("zip_code").addEventListener("input", function () {
-    const cleanZip = this.value.trim();
+  zipInput.addEventListener("input", function () {
+    const check = validateZipFormat(this.value);
     clearTimeout(zipDebounceTimer);
 
-    if (/^\d{5}$/.test(cleanZip)) {
+    if (check.valid && !check.empty) {
       zipDebounceTimer = setTimeout(() => {
-        updateZipLocation(cleanZip);
+        updateZipLocation(check.zip);
       }, 400);
     }
   });
 
-  updateZipLocation(document.getElementById("zip_code").value);
+  filterForm.addEventListener("submit", async function (e) {
+    const check = validateZipFormat(zipInput.value);
+    if (!check.valid) {
+      e.preventDefault();
+      zipInput.focus();
+      return;
+    }
+
+    if (!check.empty && !zipIsValid) {
+      e.preventDefault();
+      zipInput.focus();
+      return;
+    }
+
+    if (!check.empty) {
+      e.preventDefault();
+      await updateZipLocation(check.zip);
+      if (zipIsValid) {
+        filterForm.submit();
+      } else {
+        zipInput.focus();
+      }
+    }
+  });
+
+  updateZipLocation(zipInput.value);
 </script>
 {% endblock %}
