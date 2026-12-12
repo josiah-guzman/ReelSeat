@@ -31,7 +31,9 @@
             <span class="poster-dims">250 &times; 350</span>
           </div>
 
-          <h3 class="directory-title">{{ item.title }}</h3>
+          <h3 class="directory-title">
+            <a href="{{ url_for('movie_detail', movie_id=item.id) }}">{{ item.title }}</a>
+          </h3>
           <p class="directory-rating">
             Critic: {{ item.rt_score }} &nbsp;|&nbsp; User: {{ item.imdb_rating }}
           </p>
@@ -43,9 +45,9 @@
               <button type="submit" class="btn btn-outline-blue full-width">Save to MyList</button>
             </form>
           {% endif %}
-          <button type="button" class="btn btn-blue full-width" onclick="alert('Select Movie flow for {{ item.title }}')">
+          <a href="{{ url_for('movie_detail', movie_id=item.id) }}" class="btn btn-blue full-width">
             Select Movie
-          </button>
+          </a>
         </article>
       {% endfor %}
     </div>

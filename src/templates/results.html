@@ -33,7 +33,9 @@
         <div class="poster-placeholder">Poster placeholder<br>240 &times; 340</div>
 
         <div class="title-row">
-          <h3>{{ item.title }}</h3>
+          <h3>
+            <a href="{{ url_for('movie_detail', movie_id=item.id) }}">{{ item.title }}</a>
+          </h3>
           <span class="format-badge">{{ item.format }}</span>
         </div>
 
@@ -52,9 +54,9 @@
         {% else %}
           <a href="{{ url_for('auth') }}" class="btn btn-outline full-width">+ Save to MyList (Sign In)</a>
         {% endif %}
-        <button type="button" class="btn btn-blue full-width" onclick="alert('Showtime & Seating page for {{ item.title }}')">
+        <a href="{{ url_for('movie_detail', movie_id=item.id) }}" class="btn btn-blue full-width">
           Find Showtimes
-        </button>
+        </a>
       </article>
     {% endfor %}
   </div>

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}{{ movie.title }} — ReelSeat{% endblock %}
+
+{% block content %}
+<div class="movie-detail-container" style="max-width: 900px; margin: 2rem auto; padding: 0 1rem;">
+
+  <!-- Back navigation -->
+  <div style="margin-bottom: 1.25rem;">
+    <a href="{{ url_for('home') }}" style="text-decoration: none; color: inherit; font-weight: 500;">
+      &larr; Back to Listings
+    </a>
+  </div>
+
+  <!-- Movie / Event Header Card -->
+  <section class="movie-header" style="border: 1px solid #ddd; border-radius: 10px; padding: 1.5rem; margin-bottom: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+      <div>
+        <span style="display: inline-block; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.25rem 0.6rem; border-radius: 4px; background: #eef2ff; color: #3730a3; margin-bottom: 0.5rem;">
+          {{ movie.category }} &bull; {{ movie.format }}
+        </span>
+        <h1 style="margin: 0.25rem 0 0.5rem 0; font-size: 1.85rem;">{{ movie.title }}</h1>
+        <p style="margin: 0; color: #555;">
+          <strong>{{ movie.venue }}</strong>
+          {% if movie.screen %} &mdash; {{ movie.screen }}{% endif %}
+        </p>
+      </div>
+
+      <!-- Add to MyList action (if logged in) -->
+      {% if session.get("user_id") %}
+      <form action="{{ url_for('add_to_mylist') }}" method="POST">
+        <input type="hidden" name="title" value="{{ movie.title }}">
+        <input type="hidden" name="category" value="{{ movie.category }}">
+        <button type="submit" style="padding: 0.5rem 1rem; border-radius: 6px; border: 1px solid #333; background: transparent; cursor: pointer; font-weight: 600;">
+          + Add to MyList
+        </button>
+      </form>
+      {% endif %}
+    </div>
+
+    <!-- Metadata Pills -->
+    <div style="display: flex; flex-wrap: wrap; gap: 1.25rem; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #eee; font-size: 0.95rem;">
+      {% if movie.genre %}
+      <div><strong>Genre:</strong> {{ movie.genre }}</div>
+      {% endif %}
+      {% if movie.runtime %}
+      <div><strong>Runtime:</strong> {{ movie.runtime }}</div>
+      {% endif %}
+      {% if movie.rt_score %}
+      <div><strong>Rotten Tomatoes:</strong> {{ movie.rt_score }}</div>
+      {% endif %}
+      {% if movie.imdb_rating %}
+      <div><strong>IMDb:</strong> {{ movie.imdb_rating }}</div>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if message %}
+    <p role="status" style="padding: 0.75rem 1rem; border-radius: 6px; background: #eef2ff; color: #3730a3;">
+      {{ message }}
+    </p>
+  {% endif %}
+
+  <!-- Showtimes & Available Seats -->
+  <section class="showtimes-section">
+    <h2 style="margin-bottom: 1rem; font-size: 1.35rem;">Select a Showtime</h2>
+
+    {% if showtimes %}
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem;">
+        {% for slot in showtimes %}
+          <div style="border: 1px solid #ddd; border-radius: 8px; padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.75rem;">
+            <div>
+              <div style="font-size: 0.85rem; color: #666;">
+                {{ slot.showtime.strftime('%a, %b %d, %Y') }}
+              </div>
+              <div style="font-size: 1.35rem; font-weight: 700; margin: 0.25rem 0;">
+                {{ slot.showtime.strftime('%I:%M %p').lstrip('0') }}
+              </div>
+              <div style="font-size: 0.9rem; color: {{ '#15803d' if slot.available_seats > 10 else '#b91c1c' }}; font-weight: 600;">
+                {% if slot.available_seats > 0 %}
+                  {{ slot.available_seats }} seats available
+                {% else %}
+                  Sold Out
+                {% endif %}
+              </div>
+            </div>
+
+            {% if slot.available_seats > 0 %}
+              <form action="{{ url_for('book_showtime', movie_id=movie.id, showtime_id=slot.id) }}" method="POST" style="display: flex; gap: 0.5rem; align-items: center;">
+                <input
+                  type="number"
+                  name="num_tickets"
+                  value="1"
+                  min="1"
+                  max="{{ slot.available_seats }}"
+                  aria-label="Number of tickets"
+                  style="width: 60px; padding: 0.45rem; border: 1px solid #ccc; border-radius: 6px;"
+                >
+                <button
+                  type="submit"
+                  style="flex: 1; padding: 0.5rem 0.75rem; border: none; border-radius: 6px; background: #111827; color: #fff; font-weight: 600; cursor: pointer;"
+                >
+                  Reserve
+                </button>
+              </form>
+            {% else %}
+              <button disabled style="padding: 0.5rem; border: none; border-radius: 6px; background: #e5e7eb; color: #6b7280; font-weight: 600;">
+                Unavailable
+              </button>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="color: #666; padding: 1.5rem; border: 1px dashed #ccc; border-radius: 8px;">
+        No showtimes are currently scheduled for this title.
+      </p>
+    {% endif %}
+  </section>
+
+</div>
+{% endblock %}
