@@ -7,6 +7,7 @@ from psycopg2.extras import RealDictCursor
 from dotenv import load_dotenv
 from flask import Flask, render_template, request, redirect, url_for, session
 from werkzeug.security import generate_password_hash, check_password_hash
+from datetime import datetime, timedelta
 
 load_dotenv()
 
@@ -232,7 +233,83 @@ def fetch_mylist_items(user_id):
         print(f"fetch_mylist_items failed: {e}")
         return []
 
+def init_showtimes_and_seats_table():
+    """Creates showtimes_and_seats and seeds sample showtimes for existing listings if empty."""
+    conn = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS showtimes_and_seats (
+                id SERIAL PRIMARY KEY,
+                listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+                showtime TIMESTAMP NOT NULL,
+                available_seats INTEGER NOT NULL DEFAULT 50,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
 
+        cur.execute("SELECT COUNT(*) FROM showtimes_and_seats;")
+        if cur.fetchone()[0] == 0:
+            cur.execute("SELECT id FROM listings ORDER BY id;")
+            listing_ids = [row[0] for row in cur.fetchall()]
+
+            # Seed 3 showtimes (today at 4:00 PM, 7:15 PM, and tomorrow at 6:30 PM) per movie
+            base_day = datetime.now().replace(minute=0, second=0, microsecond=0)
+            sample_slots = [
+                (base_day.replace(hour=16, minute=0), 42),
+                (base_day.replace(hour=19, minute=15), 28),
+                ((base_day + timedelta(days=1)).replace(hour=18, minute=30), 50),
+            ]
+
+            for listing_id in listing_ids:
+                for slot_time, seats in sample_slots:
+                    cur.execute(
+                        """
+                        INSERT INTO showtimes_and_seats (listing_id, showtime, available_seats)
+                        VALUES (%s, %s, %s);
+                        """,
+                        (listing_id, slot_time, seats),
+                    )
+
+        conn.commit()
+        cur.close()
+        conn.close()
+    except Exception as e:
+        print(f"Could not initialize showtimes_and_seats table: {e}")
+        if conn:
+            conn.rollback()
+            conn.close()
+
+def fetch_listing_by_id(listing_id):
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT * FROM listings WHERE id = %s;", (listing_id,))
+        movie = cur.fetchone()
+        cur.close()
+        conn.close()
+        return movie
+    except Exception as e:
+        print(f"fetch_listing_by_id failed: {e}")
+        return next((item for item in SAMPLE_LISTINGS if item["id"] == listing_id), None)
+
+
+def fetch_showtimes_and_seats(listing_id):
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute(
+            "SELECT * FROM showtimes_and_seats WHERE listing_id = %s ORDER BY showtime;",
+            (listing_id,),
+        )
+        rows = cur.fetchall()
+        cur.close()
+        conn.close()
+        return rows
+    except Exception as e:
+        print(f"fetch_showtimes_and_seats failed: {e}")
+        return []
 def infer_item_type(title, category=""):
     cat_lower = (category or "").lower()
     title_lower = (title or "").lower()
@@ -758,14 +835,66 @@ def profile():
 def edit_profile():
     return redirect(url_for("profile"))
 
+@app.route("/movies/<int:movie_id>/showtimes/<int:showtime_id>/book", methods=["POST"])
+def book_showtime(movie_id, showtime_id):
+    try:
+        num_tickets = int(request.form.get("num_tickets", "1"))
+    except ValueError:
+        return redirect(url_for("movie_detail", movie_id=movie_id, msg="Enter a valid number of tickets."))
 
-@app.route("/movies/<movie_id>")
+    if num_tickets < 1:
+        return redirect(url_for("movie_detail", movie_id=movie_id, msg="You must reserve at least one seat."))
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute(
+            """
+            UPDATE showtimes_and_seats
+            SET available_seats = available_seats - %s
+            WHERE id = %s AND listing_id = %s AND available_seats >= %s;
+            """,
+            (num_tickets, showtime_id, movie_id, num_tickets),
+        )
+
+        if cur.rowcount == 1:
+            conn.commit()
+            message = f"Reserved {num_tickets} seat(s)."
+        else:
+            conn.rollback()
+            message = "That showtime is unavailable or does not have enough seats. Please refresh and try again."
+
+        cur.close()
+        conn.close()
+        conn = None
+    except psycopg2.Error as e:
+        print(f"book_showtime failed: {e}")
+        if conn:
+            conn.rollback()
+            conn.close()
+        message = "Could not reserve seats. Please try again."
+
+    return redirect(url_for("movie_detail", movie_id=movie_id, msg=message))
+
+@app.route("/movies/<int:movie_id>")
 def movie_detail(movie_id):
-    return redirect(url_for("home"))
+    movie = fetch_listing_by_id(movie_id)
+    if not movie:
+        return redirect(url_for("home"))
+
+    showtimes = fetch_showtimes_and_seats(movie_id)
+    return render_template(
+        "movie_detail.html",
+        movie=movie,
+        showtimes=showtimes,
+        message=request.args.get("msg", ""),
+    )
 
 
 if __name__ == "__main__":
     init_users_table()
     init_mylist_table()
     init_listings_table()
+    init_showtimes_and_seats_table()
     app.run(debug=True)

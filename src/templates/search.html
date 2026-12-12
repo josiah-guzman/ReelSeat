@@ -34,7 +34,9 @@
             <div class="preview-left">
               <div class="thumb-placeholder"></div>
               <div>
-                <strong>{{ item.title }}</strong>
+                <strong>
+                  <a href="{{ url_for('movie_detail', movie_id=item.id) }}">{{ item.title }}</a>
+                </strong>
                 <div class="muted">{{ item.venue }} &middot; {{ item.screen }}</div>
               </div>
             </div>
