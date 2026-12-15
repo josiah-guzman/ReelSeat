@@ -24,6 +24,7 @@
 .favorite-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
 .favorite-card { min-width: 0; text-decoration: none; color: inherit; }
 .favorite-poster { aspect-ratio: 2/3; width: 100%; object-fit: cover; border-radius: 10px; background: #252a36; border: 1px solid rgba(255,255,255,.07); }
+.favorite-poster-placeholder { display: flex; align-items: center; justify-content: center; color: #98a1b3; font-size: 28px; }
 .favorite-card h3 { overflow: hidden; margin: 9px 2px 2px; font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
 .favorite-card p { margin: 0 2px; color: #98a1b3; font-size: 12px; }
 .activity-list { border: 1px solid rgba(255,255,255,.07); border-radius: 12px; overflow: hidden; }
@@ -61,19 +62,20 @@
   </section>
 
   <section class="profile-stats" aria-label="Profile statistics">
-    <div class="profile-stat"><strong>{{ stats.movies if stats else '248' }}</strong><span>Movies watched</span></div>
+    <div class="profile-stat"><strong>{{ stats.movies if stats else '0' }}</strong><span>Saved items</span></div>
     <div class="profile-stat"><strong>{{ stats.reviews if stats else '36' }}</strong><span>Reviews</span></div>
     <div class="profile-stat"><strong>{{ stats.followers if stats else '1.2K' }}</strong><span>Followers</span></div>
     <div class="profile-stat"><strong>{{ stats.following if stats else '184' }}</strong><span>Following</span></div>
   </section>
 
   <section class="profile-section">
-    <div class="profile-section-heading"><h2>Favorite movies</h2><a href="#">View all</a></div>
+    <div class="profile-section-heading"><h2>MyList</h2><a href="{{ url_for('mylist') }}">View all</a></div>
     <div class="favorite-grid">
       {% for movie in favorites if favorites %}
-        <a class="favorite-card" href="{{ url_for('movie_detail', movie_id=movie.id) if url_for is defined else '#' }}">
-          <img class="favorite-poster" src="{{ movie.poster_url }}" alt="{{ movie.title }}">
-          <h3>{{ movie.title }}</h3><p>{{ movie.year }}</p>
+        <a class="favorite-card" href="{{ url_for('mylist') }}">
+          <div class="favorite-poster favorite-poster-placeholder" aria-hidden="true">&#9633;</div>
+          <h3>{{ movie.title }}</h3>
+          <p>{{ movie.item_type }} &middot; Added {{ movie.added_date }}</p>
         </a>
       {% else %}
         {% for title in ['Interstellar', 'The Grand Budapest Hotel', 'Inception', 'Spirited Away', 'Moonlight'] %}
@@ -90,9 +92,9 @@
     <div class="activity-list">
       {% for item in activity if activity %}
         <article class="activity-item">
-          <img src="{{ item.poster_url }}" alt="">
-          <div><strong>{{ item.action }}</strong><span>{{ item.date }}</span></div>
-          <span class="activity-rating">{{ item.rating }}</span>
+          <div class="favorite-poster-placeholder" style="width:44px;height:44px;border-radius:7px;background:#252a36" aria-hidden="true">&#9633;</div>
+          <div><strong>Added {{ item.title }} to MyList</strong><span>{{ item.added_date }}</span></div>
+          <span class="activity-rating">{{ item.item_type }}</span>
         </article>
       {% else %}
         <article class="activity-item"><div class="favorite-poster" style="width:44px;height:44px"></div><div><strong>Reviewed Dune: Part Two</strong><span>2 days ago</span></div><span class="activity-rating">★★★★☆</span></article>
